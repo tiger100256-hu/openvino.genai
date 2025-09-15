@@ -6,10 +6,8 @@ openvino-tokenizers
 openvino_genai
 pillow
 torch
-transformers[sentencepiece]>=4.40.0
 diffusers>=0.22.0
 #optimum is in dependency list of optimum-intel 
-optimum-intel[nncf]>=1.25.0
 packaging
 psutil
 timm

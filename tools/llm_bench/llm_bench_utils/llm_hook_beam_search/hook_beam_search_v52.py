@@ -13,10 +13,10 @@ from transformers.generation.stopping_criteria import (
 )
 from transformers import GenerationConfig
 from transformers.generation.logits_process import LogitsProcessorList
-from transformers.generation.utils import (
-    _split_model_inputs,
-    stack_model_outputs,
-)
+#from transformers.generation.utils import (
+#    _split_model_inputs,
+#    stack_model_outputs,
+#)
 from transformers.utils import ModelOutput
 import llm_bench_utils.hook_beam_search as hook_beam
 

@@ -26,8 +26,11 @@ void print_perf_metrics(T& perf_metrics, std::string model_name) {
 }
 
 int main(int argc, char* argv[]) try {
-    if (8 != argc) {
-        throw std::runtime_error(std::string{"Usage: "} + argv[0] + " <MODEL_DIR> <EAGLE_MODEL_DIR> <MAX_NEW_TOKENS> <BRANCHING_FACTOR> <DEPTH> <NUM_ASSISTANT_TOKENS> '<PROMPT>'");
+    if (9 != argc) {
+        throw std::runtime_error(std::string{"Usage: "} + argv[0] +
+            " <MODEL_DIR> <EAGLE_MODEL_DIR> <MAX_NEW_TOKENS> <BRANCHING_FACTOR> <DEPTH> <NUM_ASSISTANT_TOKENS> <DEVICE> '<PROMPT>'\n"
+            "  <DEVICE> should be 'CPU' or 'GPU'\n"
+        );
     }
 
     std::string main_model_path = argv[1];
@@ -35,14 +38,15 @@ int main(int argc, char* argv[]) try {
     int max_new_tokens = atoi(argv[3]);
     int branching_factor = atoi(argv[4]);
     int depth = atoi(argv[5]);
-    std::string prompt = argv[7];
+    std::string device = argv[7];
+    std::string prompt = argv[8];
     if (std::filesystem::is_regular_file(prompt)) {
         std::string prompt_file = prompt;
         prompt = utils::read_prompt(prompt_file);
     }
 
-    // Configure devices - can run main and eagle models on different devices
-    std::string main_device = "GPU", eagle_device = "GPU"; // currently only GPU is used during developing
+    // Configure device for both main and eagle models
+    std::string main_device = device, eagle_device = device;
 
     // Eagle Speculative settings
     ov::genai::GenerationConfig config;

@@ -313,32 +313,43 @@ ContinuousBatchingPipeline::ContinuousBatchingForSpeculativeDecodingImpl::update
                                                                 pruned_hidden_state);
                         // to calculate the number of tokens that needs to do kv cache re-generate in draft model
                         num_tokens_needs_kv_update = shape[0] - 1; // remove the first dim, which is the reliable hidden state from main model
+                        std::cout << "eagle kv_update tokens=" << num_tokens_needs_kv_update
+                                  << " request_id=" << request_id << std::endl;
                     } else {
                         auto tree_indice = candidate_sequence.eagle_metadata.validated_indices;
-                        // select the hidden state according to tree indice
-                        // for example, the hidden state shape is [10, hidden_size]
-                        // retrieve_indices is [0,2,4,6,8], then we need to select hidden states with indice [0,2,4,6,8]
-                        std::vector<ov::Tensor> selected_hidden_states;
-                        auto& hidden_state = candidate_sequence.hidden_states;
-                        const auto& shape = hidden_state.get_shape();
-                        OPENVINO_ASSERT(shape[0] >= 1, "Unexpected hidden state shape from the main model.");
-                        for (const auto& indice : tree_indice) {
-                            if (indice >= shape[0])
-                                std::cout << "break" << std::endl;
-                            OPENVINO_ASSERT(indice < shape[0], "Tree indice is out of range of hidden state.");
-                            auto [start_coord, end_coord] = ov::genai::utils::make_roi(shape, 0, indice, indice + 1);
-                            selected_hidden_states.push_back(ov::Tensor(hidden_state, start_coord, end_coord));
-                        }
-                        ov::Tensor concatenated_hidden_state = ov::genai::utils::concat_tensors(selected_hidden_states, 0);
-                        m_model_runner->set_initial_hidden_state(request_id,
-                                                                 concatenated_hidden_state);
-                        // to calculate the number of tokens that needs to do kv cache re-generate in draft model
-                        num_tokens_needs_kv_update = tree_indice.size() - 1;
+                        if (tree_indice.empty()) {
+                            std::cout << "eagle tree: empty validated_indices, request_id=" << request_id << std::endl;
+                            num_tokens_needs_kv_update = 0;
+                            std::cout << "eagle kv_update tokens=" << num_tokens_needs_kv_update
+                                      << " request_id=" << request_id << std::endl;
+                        } else {
+                            // select the hidden state according to tree indice
+                            // for example, the hidden state shape is [10, hidden_size]
+                            // retrieve_indices is [0,2,4,6,8], then we need to select hidden states with indice [0,2,4,6,8]
+                            std::vector<ov::Tensor> selected_hidden_states;
+                            auto& hidden_state = candidate_sequence.hidden_states;
+                            const auto& shape = hidden_state.get_shape();
+                            OPENVINO_ASSERT(shape[0] >= 1, "Unexpected hidden state shape from the main model.");
+                            for (const auto& indice : tree_indice) {
+                                if (indice >= shape[0])
+                                    std::cout << "break" << std::endl;
+                                OPENVINO_ASSERT(indice < shape[0], "Tree indice is out of range of hidden state.");
+                                auto [start_coord, end_coord] = ov::genai::utils::make_roi(shape, 0, indice, indice + 1);
+                                selected_hidden_states.push_back(ov::Tensor(hidden_state, start_coord, end_coord));
+                            }
+                            ov::Tensor concatenated_hidden_state = ov::genai::utils::concat_tensors(selected_hidden_states, 0);
+                            m_model_runner->set_initial_hidden_state(request_id,
+                                                                     concatenated_hidden_state);
+                            // to calculate the number of tokens that needs to do kv cache re-generate in draft model
+                            num_tokens_needs_kv_update = tree_indice.size() - 1;
+                            std::cout << "eagle kv_update tokens=" << num_tokens_needs_kv_update
+                                      << " request_id=" << request_id << std::endl;
 
-                        auto total_candidates_count = candidate_sequence.eagle_metadata.tree_position_ids.size();
-                        // update the removed token count based on tree structure
-                        result.removed_tokens_cnt = total_candidates_count - tree_indice.size() + 1;
-                        //result.inserted_tokens_cnt = 1; //  main model always update 1 bonus
+                            auto total_candidates_count = candidate_sequence.eagle_metadata.tree_position_ids.size();
+                            // update the removed token count based on tree structure
+                            result.removed_tokens_cnt = total_candidates_count - tree_indice.size() + 1;
+                            //result.inserted_tokens_cnt = 1; //  main model always update 1 bonus
+                        }
                     }
                 }
                 if (eagle_mode_enabled && m_is_validation_mode_enabled && result.inserted_tokens_cnt > 0) { // update hidden states for main model in validation mode

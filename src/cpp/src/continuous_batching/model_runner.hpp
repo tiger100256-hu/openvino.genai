@@ -721,6 +721,7 @@ private:
             size_t num_running_sequences = running_sequences.size();
             auto validated_indices = running_sequences[0]->get_eagle_metadata().validated_indices;
             if (validated_indices.size() == 0) {
+                block_update_indices_begin_data[i + 1] = static_cast<int32_t>(total_indices_to_remap);
                 continue;
             }
 
@@ -744,9 +745,9 @@ private:
             }
             block_update_indices_begin_data[i + 1] = static_cast<int32_t>(total_indices_to_remap);
         }
-        m_request.get_tensor(remap_name).set_shape({remap_indices.size() * 2}); // src and dst, block and slot
+        m_request.get_tensor(remap_name).set_shape({total_indices_to_remap * 2}); // src and dst, block and slot
         // fill in the tensor
-        if (remap_indices.size() > 0) {
+        if (total_indices_to_remap > 0) {
             int32_t* remap_data = m_request.get_tensor(remap_name).data<int32_t>();
             uint32_t m_kv_remap_indices_filled_count = 0;
             for (auto & [seq_group_id, indices_map] : remap_indices) {

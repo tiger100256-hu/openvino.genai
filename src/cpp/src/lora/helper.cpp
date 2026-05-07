@@ -6,15 +6,59 @@
 namespace ov {
 namespace genai {
 
+namespace {
 
-utils::SharedOptional<const AnyMap> extract_adapters_from_properties (const AnyMap& properties, std::optional<AdapterConfig>* adapter_config) {
+bool has_adapters_in_properties(const AnyMap& properties) {
+    if (properties.find(AdaptersProperty::name()) != properties.end()) {
+        return true;
+    }
+
+    for (const auto& [_, value] : properties) {
+        if (!value.is<ov::AnyMap>()) {
+            continue;
+        }
+
+        if (has_adapters_in_properties(value.as<ov::AnyMap>())) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool extract_adapters_from_any_map(AnyMap& properties, std::optional<AdapterConfig>* adapter_config) {
+    bool found = false;
     auto adapters_iter = properties.find(AdaptersProperty::name());
-    utils::SharedOptional<const AnyMap> filtered_properties(&properties);
     if (adapters_iter != properties.end()) {
-        if(adapter_config) {
+        if (adapter_config && !adapter_config->has_value()) {
             *adapter_config = adapters_iter->second.as<AdapterConfig>();
         }
-        filtered_properties.fork().erase(AdaptersProperty::name());
+        properties.erase(adapters_iter);
+        found = true;
+    }
+
+    for (auto& [_, value] : properties) {
+        if (!value.is<ov::AnyMap>()) {
+            continue;
+        }
+
+        auto nested_properties = value.as<ov::AnyMap>();
+        if (extract_adapters_from_any_map(nested_properties, adapter_config)) {
+            value = std::move(nested_properties);
+            found = true;
+        }
+    }
+
+    return found;
+}
+
+}  // namespace
+
+
+utils::SharedOptional<const AnyMap> extract_adapters_from_properties (const AnyMap& properties, std::optional<AdapterConfig>* adapter_config) {
+    utils::SharedOptional<const AnyMap> filtered_properties(&properties);
+    if (has_adapters_in_properties(properties)) {
+        extract_adapters_from_any_map(filtered_properties.fork(), adapter_config);
     }
     return filtered_properties;
 }

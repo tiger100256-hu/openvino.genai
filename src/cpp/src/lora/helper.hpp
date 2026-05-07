@@ -11,9 +11,10 @@
 namespace ov {
 namespace genai {
 
-// Search for `adapters` property in `properties` map. If it is found and `adapter_config` is not nullptr,
-// set `adapter_config` with found value, and return a copy of `properties` with the `adapters` property removed.
-// If there is no `adapters` property, `adapter_config` is left unchanged and std::nullopt is returned.
+// Search for `adapters` property in `properties` map. If it is found at the top level or in nested AnyMaps
+// (for example inside ov::device::properties(...)) and `adapter_config` is not nullptr, set `adapter_config`
+// with the first found value, and return a copy of `properties` with all `adapters` properties removed.
+// If there is no `adapters` property, `adapter_config` is left unchanged and the original map is returned.
 utils::SharedOptional<const AnyMap> extract_adapters_from_properties (const AnyMap& properties, std::optional<AdapterConfig>* adapter_config = nullptr);
 
 // Search for `adapters` property in `properties` map. If it is found, set `adapter_config` with found value and return true.

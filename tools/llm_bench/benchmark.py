@@ -124,8 +124,9 @@ def get_argparser():
         default=None,
         required=False,
         help="path to JSON file to load customized configurations.\n"
-        'Example for OpenVINO: {"INFERENCE_NUM_THREADS":32,"PERFORMANCE_HINT":"LATENCY"}.\n'
-        'Example for Pytorch: {"PREC_BF16":true}. Pytorch currently only supports bf16 settings.\n',
+         'Example for OpenVINO: {"INFERENCE_NUM_THREADS":32,"PERFORMANCE_HINT":"LATENCY"}.\n'
+         'Example for Optimum VLM per-component override: {"INFERENCE_PRECISION_HINT":"f32","VLM_COMPONENT_OV_CONFIGS":{"language_model":{"INFERENCE_PRECISION_HINT":"bf16"}}}.\n'
+         'Example for Pytorch: {"PREC_BF16":true}. Pytorch currently only supports bf16 settings.\n',
     )
     parser.add_argument(
         "-mc",

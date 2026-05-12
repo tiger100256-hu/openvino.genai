@@ -93,7 +93,7 @@ def make_video_tensor(video_path, decim_frames=None):
 
 def load_image_genai(image_path):
     pil_image = load_image(image_path)
-    image_data = np.array(pil_image)[None]
+    image_data = np.array(pil_image)
     return ov.Tensor(image_data)
 
 

@@ -11,6 +11,11 @@ import json
 import copy
 import types
 from llm_bench_utils.hook_common import get_bench_hook
+from llm_bench_utils.vlm_component_config import (
+    VLM_COMPONENT_OV_CONFIGS_KEY,
+    resolve_vlm_component_ov_configs,
+    split_vlm_component_ov_configs,
+)
 from llm_bench_utils.hook_forward import MeanStdPair, RawImGenPerfMetrics
 from llm_bench_utils.model_utils import get_version_in_format_to_pars
 from llm_bench_utils.config_class import UseCaseSpeech2Text, UseCaseTextGen, UseCaseTextReranker, PA_ATTENTION_BACKEND
@@ -667,6 +672,45 @@ def get_vlm_processor(model_path):
     return preprocessors
 
 
+def apply_vlm_component_ov_configs(ov_model, base_ov_config, component_ov_configs):
+    if not component_ov_configs:
+        return
+
+    required_components = ("language_model", "vision_embeddings")
+    missing_components = [component_name for component_name in required_components if not hasattr(ov_model, component_name)]
+    if missing_components:
+        raise RuntimeError(
+            "Per-component VLM OV config override requires an Optimum visual-language model with components: "
+            + ", ".join(required_components)
+        )
+
+    resolved_component_configs = resolve_vlm_component_ov_configs(base_ov_config, component_ov_configs)
+
+    language_model = ov_model.language_model
+    language_model.request = None
+    language_model.text_emb_request = None
+    language_model.ov_config = resolved_component_configs["language_model"]
+    language_model.compile()
+    language_model.text_emb_request = None
+    language_model.ov_config = resolved_component_configs["text_embeddings_model"]
+    language_model._compile_text_emb()
+    language_model.ov_config = resolved_component_configs["language_model"]
+
+    ov_model.vision_embeddings.request = None
+    ov_model.vision_embeddings.ov_config = resolved_component_configs["vision_embeddings"]
+    ov_model.vision_embeddings.compile()
+
+    for component_name, component_config in resolved_component_configs.items():
+        if component_name in ("language_model", "text_embeddings_model", "vision_embeddings"):
+            continue
+        component = getattr(ov_model, component_name, None)
+        if component is None:
+            continue
+        component.request = None
+        component.ov_config = component_config
+        component.compile()
+
+
 def create_genai_image_text_gen_model(model_path, device, ov_config, memory_data_collector, **kwargs):
     import openvino_genai
 
@@ -834,6 +878,7 @@ def create_image_text_gen_model(model_path, device, memory_data_collector, **kwa
         model_path = model_path.parents[2]
 
     ov_config = kwargs['config']
+    base_ov_config, component_ov_configs = split_vlm_component_ov_configs(ov_config)
 
     model_path_existed = Path(model_path).exists()
     # load model
@@ -847,10 +892,14 @@ def create_image_text_gen_model(model_path, device, memory_data_collector, **kwa
             model_config = AutoConfig.from_pretrained(model_path, trust_remote_code=True)
             remote_code = True
         if kwargs.get("genai", True):
+            if component_ov_configs:
+                raise RuntimeError(
+                    f"`{VLM_COMPONENT_OV_CONFIGS_KEY}` is supported only for Optimum visual-language benchmarking"
+                )
             if not is_genai_available(log_msg=True):
                 raise RuntimeError("OpenVINO GenAI based benchmarking is required, but not available.")
             try:
-                return create_genai_image_text_gen_model(model_path, device, ov_config, memory_data_collector, **kwargs)
+                return create_genai_image_text_gen_model(model_path, device, base_ov_config, memory_data_collector, **kwargs)
             except Exception as exp:
                 raise RuntimeError(
                     f"Model type `{model_config.model_type}` is not supported by OpenVINO GenAI. "
@@ -858,7 +907,7 @@ def create_image_text_gen_model(model_path, device, memory_data_collector, **kwa
                 )
 
         log.info("Selected Optimum Intel for benchmarking")
-        ov_config.pop("ATTENTION_BACKEND", None)
+        base_ov_config.pop("ATTENTION_BACKEND", None)
         model_class = kwargs['use_case'].ov_cls
         if kwargs.get("mem_consumption"):
             memory_data_collector.start()
@@ -866,10 +915,13 @@ def create_image_text_gen_model(model_path, device, memory_data_collector, **kwa
         ov_model = model_class.from_pretrained(
             model_path,
             device=device,
-            ov_config=ov_config,
+            ov_config=base_ov_config,
             config=model_config,
-            trust_remote_code=remote_code
+            trust_remote_code=remote_code,
+            compile=not component_ov_configs,
         )
+        if component_ov_configs:
+            apply_vlm_component_ov_configs(ov_model, base_ov_config, component_ov_configs)
         end = time.perf_counter()
         if kwargs.get("mem_consumption"):
             memory_data_collector.stop_and_collect_data("compilation")

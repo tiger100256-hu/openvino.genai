@@ -115,6 +115,18 @@ def set_default_param_for_ov_config(ov_config):
         ov_config['CACHE_DIR'] = ''
 
 
+def get_default_attention_backend(use_case, model_type):
+    if use_case.task == 'text_gen':
+        return PA_ATTENTION_BACKEND
+    if use_case.task == 'visual_text_gen':
+        # Gemma VLMs fail on CPU with the llm-bench SDPA default; keep the working PA backend
+        # unless the user explicitly overrides ATTENTION_BACKEND in --load_config.
+        if model_type and model_type.lower().startswith('gemma'):
+            return PA_ATTENTION_BACKEND
+        return SDPA_ATTENTION_BACKEND
+    return None
+
+
 def analyze_args(args):
     model_args = {}
     model_args['prompt'] = args.prompt
@@ -208,10 +220,9 @@ def analyze_args(args):
     if model_framework == 'ov':
         set_default_param_for_ov_config(model_args['config'])
         if 'ATTENTION_BACKEND' not in model_args['config'] and not optimum and args.device != "NPU":
-            if use_case.task in ['text_gen']:
-                model_args['config']['ATTENTION_BACKEND'] = PA_ATTENTION_BACKEND
-            elif use_case.task in ['visual_text_gen']:
-                model_args['config']['ATTENTION_BACKEND'] = SDPA_ATTENTION_BACKEND
+            default_attention_backend = get_default_attention_backend(use_case, model_type)
+            if default_attention_backend is not None:
+                model_args['config']['ATTENTION_BACKEND'] = default_attention_backend
         log.info(f"OV Config={model_args['config']}")
     elif model_framework == 'pt':
         log.info(f"PT Config={model_args['config']}")
